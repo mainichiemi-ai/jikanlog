@@ -273,11 +273,16 @@ function defaults(){
       {id:uid(),name:'英語',slot:0,subs:['英文法','英単語','長文読解','英作文','リスニング']},
       {id:uid(),name:'数学',slot:1,subs:['数学I・A','数学II・B','数学III']},
       {id:uid(),name:'国語',slot:2,subs:['現代文','古文','漢文']},
+      {id:uid(),name:'地理',slot:3,subs:['系統地理','地誌','地図・統計','論述']},
+      {id:uid(),name:'世界史',slot:4,subs:['通史','文化史','一問一答','論述']},
     ],
     entries:[], goals:{}, notes:{}, camp:{start:today,days:10}};
 }
 function uid(){return Math.random().toString(36).slice(2,10)}
-function load(){let d;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!d||d.v!==1)d=defaults();d.road=Object.assign({name:'赤門',goalH:3000,baseH:0},d.road||{});return d}
+function load(){let d;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!d||d.v!==1)d=defaults();if(!d.added_geo_hist){for(const[n,subs]of[['地理',['系統地理','地誌','地図・統計','論述']],['世界史',['通史','文化史','一問一答','論述']]]){
+    if(d.subjects.some(x=>x.name===n)||d.subjects.length>=8)continue;const used=d.subjects.map(x=>x.slot);
+    d.subjects.push({id:uid(),name:n,slot:[0,1,2,3,4,5,6,7].find(k=>!used.includes(k)),subs})}d.added_geo_hist=true}
+  d.road=Object.assign({name:'赤門',goalH:3000,baseH:0},d.road||{});return d}
 let S=load();
 function save(){localStorage.setItem(KEY,JSON.stringify(S))}
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{})}
