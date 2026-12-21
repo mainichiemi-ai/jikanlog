@@ -155,7 +155,9 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
       <div class="title" id="dayTitle"></div>
       <button class="btn" id="nextDay" aria-label="次の日">›</button>
     </div>
-    <div class="card"><div class="hero" id="hero"></div></div>
+    <div class="card"><div class="hero" id="hero"></div>
+      <div class="row" style="margin-top:16px"><button class="btn primary" id="sendDay">この日のまとめを送る</button>
+      <span class="muted small">文章とグラフの画像を、メッセージやメールで送れます</span></div></div>
     <div class="card">
       <h2 id="roadTitle">赤門までの道のり</h2>
       <div class="tl" id="road"></div>
@@ -619,6 +621,84 @@ function drawRoad(key){
     el('div',{},el('div',{class:'num'},'+'+fmtH(tot-before)),el('div',{class:'cap'},'この日に進んだ')));
 }
 function roundTop(x,y,w,h,r){if(h<=0)return'';r=Math.min(r,h,w/2);return `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`}
+/* ---------- この日のまとめ（文章＋画像） ---------- */
+function dayFacts(key){
+  const segs=daySegs(key), tot=studyTotals(key), goals=S.goals[key]||[];
+  const studyMin=Object.values(tot).reduce((a,o)=>a+o.min,0), goalMin=goals.reduce((a,g)=>a+g.min,0);
+  const goalBySubj={};for(const g of goals)goalBySubj[g.subject]=(goalBySubj[g.subject]||0)+g.min;
+  const ids=S.subjects.map(s=>s.id).filter(id=>tot[id]||goalBySubj[id]);
+  const subj=ids.map(id=>{const s=subjById(id);return{name:s.name,col:colorVar(SLOT[s.slot]),min:tot[id]?.min||0,goal:goalBySubj[id]||0,
+    subs:Object.entries(tot[id]?.subs||{}).sort((a,b)=>b[1]-a[1])}});
+  const amounts=segs.filter(g=>g.e.kind==='study'&&g.e.amount).map(g=>`${g.e.sub||subjById(g.e.subject)?.name||''} ${g.e.amount}${g.e.unit||''}`);
+  const f={3:0,2:0,1:0};for(const g of segs)for(const c of (g.e.checks||[]))if(c.focus&&c.t>=dayStart(key)&&c.t<dayStart(key)+86400000)f[c.focus]++;
+  const life={};for(const g of segs.filter(g=>g.e.kind==='life'))life[g.e.life]=(life[g.e.life]||0)+(g.t-g.s)/60000;
+  const end=Math.min(Date.now(),dayStart(key)+86400000), road=roadHours(end), roadDay=road-roadHours(dayStart(key));
+  return {segs,studyMin,goalMin,subj,amounts,focus:f,life,road,roadDay,note:(S.notes[key]||'').trim()};
+}
+function dayText(key){
+  const d=dayFacts(key), L=[];
+  L.push(`じかんログ ${Number(key.slice(5,7))}月${Number(key.slice(8))}日（${wd(key)}）${campLabel(key).replace(' ・ ','・')}`);
+  L.push(`勉強 ${fmtMin(d.studyMin)}`+(d.goalMin?`（目標 ${fmtMin(d.goalMin)} → ${Math.round(d.studyMin/d.goalMin*100)}%）`:''));
+  for(const s of d.subj){const subs=s.subs.filter(([k])=>k!=='（分野なし）').map(([k,m])=>`${k} ${fmtMin(m)}`).join('／');
+    L.push(`・${s.name} ${fmtMin(s.min)}`+(s.goal?`（目標 ${fmtMin(s.goal)}）`:'')+(subs?`\n　　${subs}`:''))}
+  if(d.amounts.length)L.push('進んだ量：'+d.amounts.join('、'));
+  if(d.focus[3]+d.focus[2]+d.focus[1])L.push(`集中：◎${d.focus[3]} ○${d.focus[2]} △${d.focus[1]}`);
+  const lf=LIFE.filter(x=>d.life[x.id]).map(x=>`${x.name} ${fmtMin(d.life[x.id])}`);if(lf.length)L.push('勉強いがい：'+lf.join('、'));
+  if(d.note)L.push('ひとこと：'+d.note);
+  L.push(`${S.road.name}まで あと ${fmtH(Math.max(0,S.road.goalH-d.road))}（この日 ＋${fmtH(d.roadDay)}）`);
+  return L.join('\n');
+}
+function dayImage(key){
+  const d=dayFacts(key), W=1080, P=56, FONT='-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif';
+  const subRows=d.subj.length+d.subj.reduce((a,s)=>a+s.subs.length,0)*0.7, H=520+Math.max(1,subRows)*64+250;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const ink='#191919',sub='#666666',line='#dedcd6',bg='#ffffff',track='#efeeea';
+  const light={'--s1':'#257de0','--s2':'#f47230','--s3':'#00b894','--s4':'#f2a600','--s5':'#ee7fac','--s6':'#008a17','--s7':'#6a4ce2','--s8':'#ec4647','--life':'#b9b7b1','--life-2':'#8f8d87','--sleep':'#5d5b57'};
+  const colOf=e=>{if(e.kind==='study'){const s=subjById(e.subject);return light[SLOT[s?s.slot:0]]}const l=LIFE.find(v=>v.id===e.life);return light[l?l.c:'--life']};
+  x.fillStyle=bg;x.fillRect(0,0,W,H);
+  const T=(t,px,py,size,color=ink,weight=400,align='left')=>{x.font=`${weight} ${size}px ${FONT}`;x.fillStyle=color;x.textAlign=align;x.fillText(t,px,py)};
+  let y=P+30;
+  T(`${Number(key.slice(5,7))}月${Number(key.slice(8))}日（${wd(key)}）${campLabel(key).replace(' ・ ','・')}`,P,y,34,ink,700);
+  T('じかんログ',W-P,y,26,sub,400,'right');
+  y+=90;T(fmtMin(d.studyMin),P,y,72,ink,700);T('勉強した時間',P,y+38,24,sub);
+  if(d.goalMin){T(Math.round(d.studyMin/d.goalMin*100)+'%',P+520,y,72,ink,700);T(`目標 ${fmtMin(d.goalMin)} にたいして`,P+520,y+38,24,sub)}
+  // timeline
+  y+=100;T('1日のながれ（7時〜23時）',P,y,24,sub,600);y+=18;
+  const tx=P,tw=W-2*P,th=56,s0=dayStart(key)+DAY_START*3600000,s1=dayStart(key)+DAY_END*3600000,X=t=>tx+(Math.min(Math.max(t,s0),s1)-s0)/(s1-s0)*tw;
+  x.fillStyle=track;x.fillRect(tx,y,tw,th);
+  for(const g of d.segs){if(g.t<=s0||g.s>=s1)continue;const a=X(g.s),b=X(g.t);if(b-a<1)continue;x.fillStyle=colOf(g.e);x.fillRect(a+1,y,b-a-2,th)}
+  for(let hr=DAY_START;hr<=DAY_END;hr+=2)T(hr+'時',X(dayStart(key)+hr*3600000),y+th+30,20,sub,400,hr===DAY_START?'left':hr===DAY_END?'right':'center');
+  // subject bars
+  y+=th+90;T('科目べつ（┆ は目標）',P,y,24,sub,600);y+=24;
+  const max=Math.max(60,...d.subj.map(s=>Math.max(s.min,s.goal))),bx=P+190,bw=W-P-bx-190;
+  if(!d.subj.length){T('この日の勉強の記録はありません',P,y+36,26,sub);y+=64}
+  for(const s of d.subj){const cy=y+32;x.fillStyle=s.col;x.beginPath();x.arc(P+10,cy-8,10,0,7);x.fill();T(s.name,P+30,cy,28,ink,700);
+    x.fillStyle=track;x.fillRect(bx,cy-26,bw,28);x.fillStyle=s.col;x.fillRect(bx,cy-26,Math.max(3,s.min/max*bw),28);
+    if(s.goal){const gx=bx+s.goal/max*bw;x.strokeStyle=ink;x.lineWidth=3;x.setLineDash([6,5]);x.beginPath();x.moveTo(gx,cy-34);x.lineTo(gx,cy+10);x.stroke();x.setLineDash([])}
+    T(fmtMin(s.min),W-P,cy,26,ink,600,'right');y+=64;
+    for(const[k,m]of s.subs){const sy=y+28;T(k,P+46,sy,23,sub);x.fillStyle=track;x.fillRect(bx,sy-18,bw,16);x.globalAlpha=.6;x.fillStyle=s.col;x.fillRect(bx,sy-18,Math.max(3,m/max*bw),16);x.globalAlpha=1;
+      T(fmtMin(m),W-P,sy,22,sub,400,'right');y+=45}}
+  // road
+  y+=50;T(`${S.road.name}までの道のり`,P,y,24,sub,600);y+=24;
+  const goal=S.road.goalH||3000,fr=Math.min(1,d.road/goal),ry=y+30,rx=P,rw=W-2*P-90;
+  x.lineCap='round';x.lineWidth=22;x.strokeStyle=track;x.beginPath();x.moveTo(rx,ry);x.lineTo(rx+rw,ry);x.stroke();
+  x.strokeStyle=light['--s1'];x.lineWidth=12;x.beginPath();x.moveTo(rx,ry);x.lineTo(rx+Math.max(1,rw*fr),ry);x.stroke();
+  x.fillStyle=light['--s1'];x.beginPath();x.arc(rx+rw*fr,ry,14,0,7);x.fill();
+  const gx=W-P-40;x.fillStyle='#c8322b';x.fillRect(gx-34,ry-34,68,10);x.fillRect(gx-26,ry-24,10,46);x.fillRect(gx+16,ry-24,10,46);
+  T(`ここまで ${fmtH(d.road)}　あと ${fmtH(Math.max(0,goal-d.road))}　この日 ＋${fmtH(d.roadDay)}`,P,ry+66,26,ink,600);
+  return new Promise(r=>c.toBlob(r,'image/png'));
+}
+$('#sendDay').onclick=async()=>{
+  const key=reviewDay, text=dayText(key), blob=await dayImage(key);
+  const file=new File([blob],`jikanlog-${key}.png`,{type:'image/png'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file],text})){await navigator.share({files:[file],text});return}
+    if(navigator.share){await navigator.share({text});return}
+  }catch(e){if(e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text)}catch(_){}
+  const a=el('a',{href:URL.createObjectURL(blob),download:file.name});document.body.append(a);a.click();a.remove();
+  alert('文章をコピーし、画像を保存しました。メッセージに貼りつけて送ってください。');
+};
 $('#prevDay').onclick=()=>{reviewDay=addDays(reviewDay,-1);renderReview()};
 $('#nextDay').onclick=()=>{if(reviewDay<ymd(new Date())){reviewDay=addDays(reviewDay,1);renderReview()}};
 
