@@ -214,11 +214,6 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
       <p class="muted small" style="margin:8px 0 0">写真はこのiPadの中だけに保存され、ネットには送られません。</p>
     </div>
     <div class="card">
-      <h2>合宿などの特別な期間（なくてもOK）</h2>
-      <p class="muted small" style="margin-top:0">入れておくと、その期間中は日付の横に「合宿 2日目」のように出ます。アプリはこの期間が終わっても、ずっと使えます。</p>
-      <div class="row"><label>名前 <input type="text" id="campName" style="width:120px"></label><label>はじまりの日 <input type="date" id="campStart"></label><label>日数 <input type="number" id="campDays" min="1" max="60" style="width:80px"></label><button class="btn" id="campClear">期間を消す</button></div>
-    </div>
-    <div class="card">
       <h2>データ</h2>
       <p class="muted small" style="margin-top:0">記録はこのiPadの中だけに保存されます。ネットには送られません。家族に見せるときや控えをとるときは「書き出す」を使ってください。書き出したファイルは、別の端末でこのアプリを開いて「読み込む」と同じグラフで見られます。</p>
       <div class="row">
@@ -277,7 +272,7 @@ function defaults(){
       {id:uid(),name:'地理',slot:3,subs:['系統地理','地誌','地図・統計','論述']},
       {id:uid(),name:'世界史',slot:4,subs:['通史','文化史','一問一答','論述']},
     ],
-    entries:[], goals:{}, notes:{}, camp:{start:'',days:10,name:'合宿'}};
+    entries:[], goals:{}, notes:{}};
 }
 function uid(){return Math.random().toString(36).slice(2,10)}
 function load(){let d;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!d||d.v!==1)d=defaults();if(!d.added_geo_hist){for(const[n,subs]of[['地理',['系統地理','地誌','地図・統計','論述']],['世界史',['通史','文化史','一問一答','論述']]]){
@@ -470,7 +465,7 @@ function studyTotals(key){
 const openSubj=new Set();
 function renderReview(){
   const key=reviewDay, today=ymd(new Date());
-  $('#dayTitle').textContent=`${Number(key.slice(5,7))}月${Number(key.slice(8))}日（${wd(key)}）`+campLabel(key);
+  $('#dayTitle').textContent=`${Number(key.slice(5,7))}月${Number(key.slice(8))}日（${wd(key)}）`;
   $('#nextDay').disabled=key>=today; $('#nextDay').style.opacity=key>=today?.35:1;
   const segs=daySegs(key), tot=studyTotals(key), goals=S.goals[key]||[];
   const studyMin=Object.values(tot).reduce((a,o)=>a+o.min,0), goalMin=goals.reduce((a,g)=>a+g.min,0);
@@ -522,7 +517,6 @@ function renderReview(){
   const note=$('#dayNote'); note.value=S.notes[key]||''; note.oninput=()=>{S.notes[key]=note.value;save()};
   drawDays();
 }
-function campLabel(key){const st=S.camp&&S.camp.start;if(!st)return'';const n=Math.round((dayStart(key)-dayStart(st))/86400000)+1;return n>=1&&n<=(S.camp.days||10)?` ・ ${S.camp.name||'合宿'}${n}日目`:''}
 function barRow(name,col,act,goal,max,isSub){
   const tr=el('div',{class:'track'}); const bar=el('div',{class:'bar',style:`width:${act/max*100}%;background:${col}`}); tr.append(bar);
   if(goal)tr.append(el('div',{class:'goal',style:`left:${goal/max*100}%`}));
@@ -645,7 +639,7 @@ function dayFacts(key){
 }
 function dayText(key){
   const d=dayFacts(key), L=[];
-  L.push(`じかんログ ${Number(key.slice(5,7))}月${Number(key.slice(8))}日（${wd(key)}）${campLabel(key).replace(' ・ ','・')}`);
+  L.push(`じかんログ ${Number(key.slice(5,7))}月${Number(key.slice(8))}日（${wd(key)}）`);
   L.push(`勉強 ${fmtMin(d.studyMin)}`+(d.goalMin?`（目標 ${fmtMin(d.goalMin)} → ${Math.round(d.studyMin/d.goalMin*100)}%）`:''));
   for(const s of d.subj){const subs=s.subs.filter(([k])=>k!=='（分野なし）').map(([k,m])=>`${k} ${fmtMin(m)}`).join('／');
     L.push(`・${s.name} ${fmtMin(s.min)}`+(s.goal?`（目標 ${fmtMin(s.goal)}）`:'')+(subs?`\n　　${subs}`:''))}
@@ -666,7 +660,7 @@ function dayImage(key){
   x.fillStyle=bg;x.fillRect(0,0,W,H);
   const T=(t,px,py,size,color=ink,weight=400,align='left')=>{x.font=`${weight} ${size}px ${FONT}`;x.fillStyle=color;x.textAlign=align;x.fillText(t,px,py)};
   let y=P+30;
-  T(`${Number(key.slice(5,7))}月${Number(key.slice(8))}日（${wd(key)}）${campLabel(key).replace(' ・ ','・')}`,P,y,34,ink,700);
+  T(`${Number(key.slice(5,7))}月${Number(key.slice(8))}日（${wd(key)}）`,P,y,34,ink,700);
   T('じかんログ',W-P,y,26,sub,400,'right');
   y+=90;T(fmtMin(d.studyMin),P,y,72,ink,700);T('勉強した時間',P,y+38,24,sub);
   if(d.goalMin){T(Math.round(d.studyMin/d.goalMin*100)+'%',P+520,y,72,ink,700);T(`目標 ${fmtMin(d.goalMin)} にたいして`,P+520,y+38,24,sub)}
@@ -724,15 +718,11 @@ function renderSettings(){
   $('#addSubj').disabled=S.subjects.length>=8;
   {const im=$('#photoPrev');if(S.road.photo){im.src=S.road.photo;im.classList.remove('hidden')}else im.classList.add('hidden');$('#photoDel').classList.toggle('hidden',!S.road.photo)}
   $('#roadName').value=S.road.name;$('#roadGoal').value=S.road.goalH;$('#roadBase').value=S.road.baseH;
-  $('#campName').value=S.camp.name||'合宿';$('#campStart').value=S.camp.start||''; $('#campDays').value=S.camp.days||10;
   $('#checkUrl').textContent=location.origin+location.pathname+'#check';
 }
 $('#addSubj').onclick=()=>{const n=prompt('科目の名前（例：理科、日本史）');if(!n||!n.trim())return;
   const usedSlots=S.subjects.map(s=>s.slot);const slot=[0,1,2,3,4,5,6,7].find(k=>!usedSlots.includes(k));if(slot==null)return;
   S.subjects.push({id:uid(),name:n.trim(),slot,subs:[]});save();renderSettings()};
-$('#campStart').onchange=e=>{S.camp.start=e.target.value;save()};
-$('#campName').onchange=e=>{S.camp.name=e.target.value.trim()||'合宿';save()};
-$('#campClear').onclick=()=>{S.camp.start='';save();renderSettings()};
 $('#photoFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   const img=new Image();img.src=URL.createObjectURL(f);try{await img.decode()}catch(_){alert('この写真は読み込めませんでした');return}
   const n=200,c=document.createElement('canvas');c.width=c.height=n;const k=Math.min(img.naturalWidth,img.naturalHeight);
@@ -742,7 +732,6 @@ $('#photoDel').onclick=()=>{delete S.road.photo;save();renderSettings()};
 $('#roadName').onchange=e=>{S.road.name=e.target.value.trim()||'ゴール';save()};
 $('#roadGoal').onchange=e=>{S.road.goalH=Math.max(1,Number(e.target.value)||3000);save()};
 $('#roadBase').onchange=e=>{S.road.baseH=Math.max(0,Number(e.target.value)||0);save()};
-$('#campDays').onchange=e=>{S.camp.days=Math.min(60,Math.max(1,Number(e.target.value)||10));save()};
 $('#exportBtn').onclick=async()=>{
   const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const name=`jikanlog-${ymd(new Date())}.json`;
   const file=new File([blob],name,{type:'application/json'});
